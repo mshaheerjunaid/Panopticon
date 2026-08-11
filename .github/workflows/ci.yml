@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: mypy src/panopticon --ignore-missing-imports
+      - run: pytest -q
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "." pip-audit
+      - name: known vulnerabilities in dependencies
+        # Audit the resolved dependency tree, not the local package itself, which
+        # is unpublished and cannot be looked up on PyPI. --strict still fails the
+        # job on any known vulnerability in a real dependency.
+        run: |
+          pip freeze --exclude-editable > audit-requirements.txt
+          pip-audit --strict --progress-spinner off -r audit-requirements.txt
+
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          # The edge has zero external dependencies, so there is no go.sum for the
+          # default module cache to key on. Without this it warns and can fail the
+          # cache-restore step. Nothing to cache means caching off.
+          cache: false
+      - working-directory: edge
+        run: go vet ./...
+      - working-directory: edge
+        run: go test ./...
+      - name: fuzz the ClientHello parser
+        working-directory: edge
+        run: go test ./ja4 -run=Fuzz -fuzz=FuzzParseClientHello -fuzztime=60s
+
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: no em dashes or curly quotes
+        run: |
+          if grep -rlP '[\xe2\x80\x94\xe2\x80\x93\xe2\x80\x98\xe2\x80\x99\xe2\x80\x9c\xe2\x80\x9d]' \
+             --include='*.py' --include='*.md' --include='*.go' --include='*.toml' . ; then
+            echo "forbidden characters found"; exit 1
+          fi
+          echo "clean"

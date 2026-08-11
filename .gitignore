@@ -1,0 +1,29 @@
+# secrets and local config
+.env
+
+# geo databases are large and license-bound, never commit them
+*.mmdb
+
+# local stores and logs
+*.db
+*.log
+access_logs.json
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# go
+panopticon-edge
+*.pem
+*.key
+*.p12
+*.pfx
